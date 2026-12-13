@@ -11,6 +11,7 @@ import {
 } from "@whispcord/shared";
 import { z } from "zod";
 import { classifyBatch } from "../agent/messageFinder.js";
+import type { ServerKeys } from "../anthropic/serverKeys.js";
 import type { Config } from "../config.js";
 import type { LocalTool } from "../gateway/gateway.js";
 import type { DiscordMcp, McpToolDef, ToolCallResult, WhispcordInternal } from "../mcp/client.js";
@@ -69,7 +70,10 @@ export interface LiveWatchDeps {
   store: Store;
   mcp: DiscordMcp;
   internal: WhispcordInternal;
+  /** Used for every server when `keys` is not given (tests). */
   anthropic: Anthropic | null;
+  /** Per-server keys (bring your own key): each server's watches are billed to its own key. */
+  keys?: ServerKeys;
   config: Config;
   log?: { info: (m: string) => void; warn: (m: string) => void };
   /** Downloads an image attachment (tests pass a fake). Defaults to Discord-CDN-only fetch. */
@@ -92,6 +96,7 @@ interface HourWindow {
   warnedClassify: boolean;
   warnedDelete: boolean;
   warnedImages: boolean;
+  warnedNoKey: boolean;
 }
 
 /** The text shown in the WATCH log. Images are never stored, only noted ("[2 images]"). */
@@ -328,7 +333,7 @@ export class LiveWatchService {
     const now = Date.now();
     let w = this.windows.get(serverId);
     if (!w || now - w.start > HOUR_MS) {
-      w = { start: now, classified: 0, deleted: 0, images: 0, warnedClassify: false, warnedDelete: false, warnedImages: false };
+      w = { start: now, classified: 0, deleted: 0, images: 0, warnedClassify: false, warnedDelete: false, warnedImages: false, warnedNoKey: false };
       this.windows.set(serverId, w);
     }
     return w;
@@ -341,9 +346,20 @@ export class LiveWatchService {
     const queued = this.buffers.get(guildId) ?? [];
     this.buffers.delete(guildId);
     const entry = this.active.get(guildId);
-    if (!entry || queued.length === 0 || !this.d.anthropic) return;
+    if (!entry || queued.length === 0) return;
 
     const win = this.window(entry.server.id);
+    const anthropic = this.d.keys ? await this.d.keys.clientFor(entry.server).catch(() => null) : this.d.anthropic;
+    if (!anthropic) {
+      if (!win.warnedNoKey) {
+        win.warnedNoKey = true;
+        this.emit(entry.server.id, {
+          type: "notice", level: "warn",
+          message: "This server has no Anthropic API key, so new messages aren't being checked. Add one in Settings.",
+        });
+      }
+      return;
+    }
     const room = Math.max(0, this.d.config.LIVE_WATCH_MAX_MESSAGES_PER_HOUR - win.classified);
     const batch = queued.slice(0, room);
     if (batch.length < queued.length && !win.warnedClassify) {
@@ -364,7 +380,7 @@ export class LiveWatchService {
 
     for (const watch of entry.watches) {
       const inScope = checkable.filter((m) => this.inScope(watch, m));
-      if (inScope.length) await this.classifyForWatch(entry, watch, inScope);
+      if (inScope.length) await this.classifyForWatch(entry, watch, inScope, anthropic);
     }
   }
 
@@ -425,12 +441,12 @@ export class LiveWatchService {
     return out;
   }
 
-  private async classifyForWatch(entry: ActiveServer, watch: LiveWatch, msgs: Queued[]): Promise<void> {
+  private async classifyForWatch(entry: ActiveServer, watch: LiveWatch, msgs: Queued[], anthropic: Anthropic): Promise<void> {
     const candidates = msgs.map((m) => ({ authorName: m.authorName, channelName: m.channelName, content: m.content, images: m.fetched }));
     const matched = new Map<number, { severity: LiveFlag["severity"]; reason: string }>();
     const usage = { inputTokens: 0, outputTokens: 0 };
     for (const idx of this.chunks(msgs)) {
-      const ok = await classifyBatch({ anthropic: this.d.anthropic!, model: this.d.config.WHISPCORD_CLASSIFIER_MODEL }, watch.criteria, idx, candidates, matched, usage);
+      const ok = await classifyBatch({ anthropic, model: this.d.config.WHISPCORD_CLASSIFIER_MODEL }, watch.criteria, idx, candidates, matched, usage);
       if (!ok) this.d.log?.warn(`Live watch ${watch.id}: a batch of ${idx.length} message(s) couldn't be classified`);
     }
     if (usage.inputTokens + usage.outputTokens > 0) {

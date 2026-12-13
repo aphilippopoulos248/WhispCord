@@ -213,6 +213,12 @@ export async function demoApi<T>(path: string, init: { method?: string; body?: u
     const tiers = (body.enabledTiers as string[]) ?? [];
     return { enabledTiers: ["read", ...tiers], needsPermissionUpgrade: tiers.includes("moderate") } as T;
   }
+  if (path.match(/^\/servers\/\d+\/api-key$/)) {
+    if ((init.method ?? (init.body ? "POST" : "GET")) === "GET") {
+      return { configured: true, hint: "dEm0", updatedAt: new Date().toISOString(), usingSharedKey: false } as T;
+    }
+    throw new Error("Changing the API key is disabled in demo mode.");
+  }
   if (path.match(/^\/servers\/\d+\/disconnect$/)) throw new Error("Disconnecting is disabled in demo mode.");
   if (path.match(/^\/servers\/\d+\/permissions-upgrade$/)) throw new Error("Changing bot permissions is disabled in demo mode.");
   if (path === "/me") throw new Error("Account deletion is disabled in demo mode.");

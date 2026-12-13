@@ -18,7 +18,10 @@ function LoginInner() {
       return;
     }
     const next = params.get("next") ?? "/servers";
-    const site = process.env.NEXT_PUBLIC_SITE_URL ?? window.location.origin;
+    // The page's own origin, so sign-in returns to the copy of the app you started from
+    // (localhost in dev, the deployed domain in production). Supabase only honours it if the URL
+    // is in its Redirect URLs allowlist; otherwise it silently falls back to the Site URL.
+    const site = window.location.origin;
     const { error } = await createClient().auth.signInWithOAuth({
       provider: "discord",
       options: {

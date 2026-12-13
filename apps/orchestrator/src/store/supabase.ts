@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { LiveFlag, LiveWatch } from "@whispcord/shared";
-import type { ConnectAttempt, NewWatch, Profile, Run, RunAction, Server, Store } from "./types.js";
+import type { ConnectAttempt, NewWatch, Profile, Run, RunAction, Server, ServerApiKey, Store } from "./types.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
@@ -186,6 +186,22 @@ export class SupabaseStore implements Store {
     const role = server.ownerProfileId === input.profileId ? "owner" : "editor";
     check(await this.db.from("server_members").upsert({ server_id: server.id, profile_id: input.profileId, role }, { onConflict: "server_id,profile_id" }));
     return server;
+  }
+
+  async getServerApiKey(serverId: string): Promise<ServerApiKey | null> {
+    const r = check(await this.db.from("server_api_keys").select("*").eq("server_id", serverId).maybeSingle());
+    return r ? { ciphertext: r.ciphertext, hint: r.key_hint, setBy: r.set_by, updatedAt: r.updated_at } : null;
+  }
+
+  async setServerApiKey(serverId: string, key: Omit<ServerApiKey, "updatedAt"> | null) {
+    if (!key) {
+      check(await this.db.from("server_api_keys").delete().eq("server_id", serverId));
+      return;
+    }
+    check(await this.db.from("server_api_keys").upsert(
+      { server_id: serverId, ciphertext: key.ciphertext, key_hint: key.hint, set_by: key.setBy, updated_at: new Date().toISOString() },
+      { onConflict: "server_id" },
+    ));
   }
 
   async updateServer(guildId: string, patch: Partial<Server>) {

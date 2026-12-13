@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { CreatedObjectType, RunStatus, ValidatedPlan } from "@whispcord/shared";
 import { executePlan } from "../agent/executor.js";
+import { explainAnthropicError, type ServerKeys } from "../anthropic/serverKeys.js";
 import { findMessages, summarizeForPlanner } from "../agent/messageFinder.js";
 import { answerConversation, initialConversation, runPlanner, type PlannerResult } from "../agent/planner.js";
 import { validatePlan } from "../agent/validatePlan.js";
@@ -26,7 +27,10 @@ export interface RunServiceDeps {
   store: Store;
   mcp: DiscordMcp;
   internal: WhispcordInternal;
+  /** Used for every server when `keys` is not given (CLI, tests). */
   anthropic: Anthropic | null;
+  /** Per-server keys (bring your own key). When given, each server is billed to its own key. */
+  keys?: ServerKeys;
   events: RunEvents;
   config: Config;
   /** Live watches (start/stop/list as plan tools). Optional so the CLI can run without it. */
@@ -39,6 +43,20 @@ export class RunService {
   private busy = new Set<string>();
 
   constructor(private readonly d: RunServiceDeps) {}
+
+  /** The Anthropic client billed for this server, or null if it has no usable key. */
+  async clientFor(server: Server): Promise<Anthropic | null> {
+    return this.d.keys ? this.d.keys.clientFor(server) : this.d.anthropic;
+  }
+
+  private async requireClient(server: Server): Promise<Anthropic> {
+    const client = await this.clientFor(server);
+    if (client) return client;
+    if (this.d.keys) {
+      throw new HttpError(402, "This server has no Anthropic API key yet. The person who connected it can add one in Settings.");
+    }
+    throw new HttpError(503, "ANTHROPIC_API_KEY is not configured.");
+  }
 
   get limits(): GatewayLimits {
     return {
@@ -115,7 +133,7 @@ export class RunService {
     parentRunId: string | null = null,
     onCreated?: (run: Run) => void,
   ): Promise<Run> {
-    if (!this.d.anthropic) throw new HttpError(503, "ANTHROPIC_API_KEY is not configured.");
+    await this.requireClient(server);
     const trimmed = prompt.trim();
     if (!trimmed) throw new HttpError(400, "Prompt is empty.");
     if (trimmed.length > 4000) throw new HttpError(400, "Prompt is too long (max 4000 characters).");
@@ -155,11 +173,12 @@ export class RunService {
     try {
       release = this.lock(server.guildId);
       await this.setStatus(run, "planning");
+      const anthropic = await this.requireClient(server);
       const gateway = gw ?? (await this.buildGateway(server, profile));
-      const search = this.messageSearchFor(run, gateway);
+      const search = this.messageSearchFor(run, gateway, anthropic);
       const result: PlannerResult = await runPlanner(
         {
-          anthropic: this.d.anthropic!,
+          anthropic,
           model: this.d.config.WHISPCORD_PLANNER_MODEL,
           effort: this.d.config.WHISPCORD_PLANNER_EFFORT,
           gateway,
@@ -202,7 +221,7 @@ export class RunService {
         await this.setStatus(run, "failed", { error: o.error, conversation: result.conversation, ...tokens }, o.error);
       }
     } catch (err) {
-      const msg = err instanceof HttpError ? err.message : `Planning failed: ${(err as Error).message}`;
+      const msg = err instanceof HttpError ? err.message : (explainAnthropicError(err) ?? `Planning failed: ${(err as Error).message}`);
       this.d.log?.("planning failed", err);
       await this.setStatus(run, "failed", { error: msg }, msg);
     } finally {
@@ -214,14 +233,14 @@ export class RunService {
    * Message search for one planning pass, if the server enabled it. Results accumulate on the run
    * (refs f1, f2, ... stay unique across searches) and are saved as they arrive.
    */
-  private messageSearchFor(run: Run, gateway: GuildGateway) {
-    if (!this.d.anthropic || !gateway.allowedToolNames().includes("scan_messages")) return null;
+  private messageSearchFor(run: Run, gateway: GuildGateway, anthropic: Anthropic) {
+    if (!gateway.allowedToolNames().includes("scan_messages")) return null;
     const state: RunMessageSearch = run.messageSearch
       ? structuredClone(run.messageSearch)
       : { findings: [], searches: [], classifierTokens: { input: 0, output: 0 } };
     const budget = { remaining: this.d.config.MAX_MESSAGES_SCANNED_PER_RUN - state.searches.reduce((n, s) => n + s.scanned, 0) };
     const find = async (input: unknown) => {
-      const result = await findMessages({ gateway, anthropic: this.d.anthropic!, model: this.d.config.WHISPCORD_CLASSIFIER_MODEL, budget }, input);
+      const result = await findMessages({ gateway, anthropic, model: this.d.config.WHISPCORD_CLASSIFIER_MODEL, budget }, input);
       const known = new Set(state.findings.map((f) => f.messageId));
       const fresh = result.findings.filter((f) => !known.has(f.messageId));
       const renumbered = fresh.map((f, i) => ({ ...f, ref: `f${state.findings.length + i + 1}` }));

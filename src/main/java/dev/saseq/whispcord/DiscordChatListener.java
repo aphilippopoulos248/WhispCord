@@ -22,11 +22,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,20 +48,18 @@ public class DiscordChatListener extends ListenerAdapter {
     static final String PREFIX = "wc:";
     /** The orchestrator rejects longer prompts. */
     private static final int MAX_CONTENT = 4000;
-    private static final Pattern RUN_ID = Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+    /** A run ID (UUID). Shared with WhispcordChatService, which builds the button IDs checked here. */
+    static final String RUN_ID_REGEX = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+    private static final Pattern RUN_ID = Pattern.compile("^" + RUN_ID_REGEX + "$");
     private static final String CONFIRM_INPUT = "confirmation";
 
-    private final String webhookUrl;
-    private final String secret;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final OrchestratorWebhook webhook;
 
     public DiscordChatListener(JDA jda,
-                               @Value("${WHISPCORD_EVENTS_WEBHOOK_URL:}") String webhookUrl,
-                               @Value("${WHISPCORD_MCP_SECRET:}") String secret,
+                               OrchestratorWebhook webhook,
                                @Value("${WHISPCORD_DISCORD_CHAT:true}") boolean enabled) {
-        this.webhookUrl = webhookUrl;
-        this.secret = secret;
-        if (enabled && webhookUrl != null && !webhookUrl.isBlank()) {
+        this.webhook = webhook;
+        if (enabled && webhook.isEnabled()) {
             jda.addEventListener(this);
             log.info("Whispcord Discord chat: mentions from server managers will be posted to the orchestrator");
         }
@@ -102,10 +95,7 @@ public class DiscordChatListener extends ListenerAdapter {
         if (guild.getSelfMember().hasPermission(event.getGuildChannel(), Permission.MESSAGE_SEND)) {
             event.getChannel().sendTyping().queue(null, err -> { });
         }
-        send(Json.write(body)).whenComplete((res, err) -> {
-            if (err != null) log.warn("Failed to forward a mention for guild {}: {}", guild.getId(), err.getMessage());
-            else if (res.statusCode() >= 300) log.warn("Orchestrator rejected a mention for guild {}: HTTP {}", guild.getId(), res.statusCode());
-        });
+        webhook.post(body, "a mention", guild.getId());
     }
 
     /** True only for a direct mention of the bot user or the bot's own role, never @everyone/@here. */
@@ -174,8 +164,7 @@ public class DiscordChatListener extends ListenerAdapter {
         body.put("messageId", source != null ? source.getId() : null);
         body.put("userId", callback.getUser().getId());
         if (confirmation != null) body.put("confirmation", confirmation);
-        String json = Json.write(body);
-        callback.deferReply(true).queue(hook -> send(json).whenComplete((res, err) -> {
+        callback.deferReply(true).queue(hook -> webhook.send(body).whenComplete((res, err) -> {
             if (err != null || res.statusCode() >= 300) {
                 log.warn("Orchestrator didn't handle a button for guild {}: {}", guildId,
                         err != null ? err.getMessage() : "HTTP " + res.statusCode());
@@ -187,16 +176,5 @@ public class DiscordChatListener extends ListenerAdapter {
             boolean done = res.headers().firstValue("x-whispcord-done").map("1"::equals).orElse(false);
             if (done && source != null) source.editMessageComponents(List.of()).queue(null, e -> { });
         }));
-    }
-
-    private java.util.concurrent.CompletableFuture<HttpResponse<String>> send(String json) {
-        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(webhookUrl))
-                .timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json));
-        if (secret != null && !secret.isBlank()) {
-            req.header("Authorization", "Bearer " + secret);
-        }
-        return http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString());
     }
 }

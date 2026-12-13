@@ -104,6 +104,15 @@ export interface RunAction {
   durationMs: number | null;
 }
 
+/** A server's own Anthropic API key, encrypted (see anthropic/serverKeys.ts). Never sent to the browser. */
+export interface ServerApiKey {
+  ciphertext: string;
+  /** Last four characters, for display. */
+  hint: string;
+  setBy: string;
+  updatedAt: string;
+}
+
 export interface NewWatch {
   serverId: string;
   runId: string | null;
@@ -133,6 +142,9 @@ export interface Store {
   updateServer(guildId: string, patch: Partial<Pick<Server, "status" | "enabledTiers" | "botRoleOk" | "name" | "icon">>): Promise<void>;
   isServerMember(serverId: string, profileId: string): Promise<boolean>;
   removeServerMember(serverId: string, profileId: string): Promise<void>;
+  getServerApiKey(serverId: string): Promise<ServerApiKey | null>;
+  /** null removes the key. */
+  setServerApiKey(serverId: string, key: Omit<ServerApiKey, "updatedAt"> | null): Promise<void>;
 
   createConnectAttempt(input: { profileId: string; guildId: string; state: string; expiresAt: Date }): Promise<void>;
   /** Atomically marks the attempt used; returns null if missing, used or expired. */

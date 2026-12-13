@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { DEFAULT_ENABLED_TIERS, type LiveFlag, type LiveWatch } from "@whispcord/shared";
-import type { ConnectAttempt, NewWatch, Profile, Run, RunAction, Server, Store } from "./types.js";
+import type { ConnectAttempt, NewWatch, Profile, Run, RunAction, Server, ServerApiKey, Store } from "./types.js";
 
 /** In-memory store for the CLI, local experiments and tests. */
 export class MemoryStore implements Store {
@@ -12,6 +12,7 @@ export class MemoryStore implements Store {
   actions = new Map<string, RunAction>();
   watches = new Map<string, LiveWatch>();
   flags = new Map<string, LiveFlag>();
+  apiKeys = new Map<string, ServerApiKey>();
 
   addProfile(p: Profile & { authUserId: string }) {
     this.profiles.set(p.id, p);
@@ -63,6 +64,13 @@ export class MemoryStore implements Store {
   }
   async removeServerMember(serverId: string, profileId: string) {
     this.members.delete(`${serverId}:${profileId}`);
+  }
+  async getServerApiKey(serverId: string) {
+    return this.apiKeys.get(serverId) ?? null;
+  }
+  async setServerApiKey(serverId: string, key: Omit<ServerApiKey, "updatedAt"> | null) {
+    if (key) this.apiKeys.set(serverId, { ...key, updatedAt: new Date().toISOString() });
+    else this.apiKeys.delete(serverId);
   }
 
   async createConnectAttempt(input: { profileId: string; guildId: string; state: string; expiresAt: Date }) {
@@ -242,5 +250,6 @@ export class MemoryStore implements Store {
     for (const [id, w] of this.watches) if (w.serverId === serverId) this.watches.delete(id);
     for (const [id, f] of this.flags) if (f.serverId === serverId) this.flags.delete(id);
     for (const key of this.members) if (key.startsWith(`${serverId}:`)) this.members.delete(key);
+    this.apiKeys.delete(serverId);
   }
 }

@@ -15,7 +15,15 @@ const EnvSchema = z.object({
   /** Where Discord sends the user after adding the bot (the web app's /connect/callback). */
   DISCORD_BOT_REDIRECT_URI: z.string().url().default("http://localhost:3000/connect/callback"),
 
+  /**
+   * Your own Anthropic key. The CLI always uses it. The API server uses it for a server only when
+   * that server has no key of its own AND ANTHROPIC_SHARED_KEY_FALLBACK=true.
+   */
   ANTHROPIC_API_KEY: z.string().optional(),
+  /** "true" = servers without their own key use ANTHROPIC_API_KEY (you pay). Default: they must add one. */
+  ANTHROPIC_SHARED_KEY_FALLBACK: z.string().default("false").transform((v) => v.trim().toLowerCase() === "true"),
+  /** Encrypts servers' own Anthropic keys at rest. Any long random string; changing it invalidates stored keys. */
+  WHISPCORD_KEY_ENCRYPTION_SECRET: z.string().default(""),
   /** The build plan specifies Sonnet for planning. */
   WHISPCORD_PLANNER_MODEL: z.string().default("claude-sonnet-5-5"),
   WHISPCORD_PLANNER_EFFORT: z.enum(["low", "medium", "high", "xhigh", "max"]).default("medium"),

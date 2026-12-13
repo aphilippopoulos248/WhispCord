@@ -55,4 +55,5 @@ Any change to these needs a matching test in `apps/orchestrator/test/gateway.tes
 - Claude can only *call* read tools while planning; write actions reach it as the `<available_actions>` catalog in the first message (`renderActionCatalog`). New allowlisted tools appear there automatically.
 - Live-watch tools (`start_live_watch`, `stop_live_watch`, `list_live_watches`) are `local` in `TOOL_SPECS`: they run in the orchestrator via `GatewayOptions.localTools`, still behind the gateway's allowlist, tier and guild checks. A discord-mcp tool with the same name is ignored.
 - Java: put new behaviour in `dev.saseq.whispcord`, not in upstream services.
+- Bring your own key: the API server bills each Discord server to its own Anthropic key (`anthropic/serverKeys.ts`, `server_api_keys`, Settings → Anthropic API key). Get the client with `RunService.clientFor(server)` / `ServerKeys.clientFor`, never a global one. `ANTHROPIC_API_KEY` is only for the CLI, or a fallback when `ANTHROPIC_SHARED_KEY_FALLBACK=true`. Never log or return a stored key.
 - Don't send customer data anywhere except Anthropic for inference. Never use it for evals or training (see policies doc).

@@ -16,6 +16,7 @@ import {
 } from "@whispcord/shared";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
+import { looksLikeAnthropicKey, type KeyValidator, type ServerKeys } from "./anthropic/serverKeys.js";
 import { InteractionSchema, MentionSchema, type DiscordChatService } from "./chat/discordChat.js";
 import type { Config } from "./config.js";
 import { fetchManageableGuilds } from "./discord.js";
@@ -35,6 +36,10 @@ export interface AppDeps {
   live?: LiveWatchService;
   /** Discord chat (@mention the bot). Optional; off when DISCORD_CHAT=false. */
   chat?: DiscordChatService;
+  /** Per-server Anthropic keys (bring your own key). Without it, the key routes answer 503. */
+  keys?: ServerKeys;
+  /** Checks a key with Anthropic before it is saved (tests pass a fake). */
+  validateKey?: KeyValidator;
   /** Resolves a Supabase access token to the auth user id. */
   verifyToken: (token: string) => Promise<string | null>;
 }
@@ -261,6 +266,45 @@ export async function buildApp(deps: AppDeps) {
       await store.removeServerMember(server.id, profile.id);
     }
     return { ok: true, note: "To remove the bot itself, kick Whispcord from your server in Discord." };
+  });
+
+  // ---------- Anthropic API key (bring your own key) ----------
+  // The key is write-only: responses carry only whether one is set and its last four characters.
+  function requireKeys(): ServerKeys {
+    if (!deps.keys) throw new HttpError(503, "Per-server API keys aren't available on this Whispcord instance.");
+    return deps.keys;
+  }
+
+  app.get<{ Params: { guildId: string } }>("/servers/:guildId/api-key", async (req) => {
+    const profile = await requireProfile(req);
+    const server = await requireServer(profile, req.params.guildId);
+    return requireKeys().status(server);
+  });
+
+  app.post<{ Params: { guildId: string } }>("/servers/:guildId/api-key", async (req) => {
+    const profile = await requireProfile(req);
+    const server = await requireServer(profile, req.params.guildId);
+    const keys = requireKeys();
+    if (server.ownerProfileId !== profile.id) throw new HttpError(403, "Only the person who connected this server can change its API key.");
+    const perms = await internal.memberPermissions(server.guildId, profile.discordUserId);
+    if (!perms.canManageServer) throw new HttpError(403, "You need Manage Server on this server.");
+    const { apiKey } = z.object({ apiKey: z.string().max(300) }).parse(req.body);
+    const key = apiKey.trim();
+    if (!looksLikeAnthropicKey(key)) throw new HttpError(400, "That doesn't look like an Anthropic API key (they start with sk-ant-).");
+    const problem = deps.validateKey ? await deps.validateKey(key) : null;
+    if (problem) throw new HttpError(400, problem);
+    await keys.set(server, key, profile.id);
+    // Live watches that were paused for lack of a key pick it up on their next batch.
+    return keys.status(server);
+  });
+
+  app.delete<{ Params: { guildId: string } }>("/servers/:guildId/api-key", async (req) => {
+    const profile = await requireProfile(req);
+    const server = await requireServer(profile, req.params.guildId);
+    const keys = requireKeys();
+    if (server.ownerProfileId !== profile.id) throw new HttpError(403, "Only the person who connected this server can change its API key.");
+    await keys.remove(server);
+    return keys.status(server);
   });
 
   // ---------- runs ----------

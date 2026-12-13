@@ -4,6 +4,7 @@ import { USER_TOGGLEABLE_TIERS, type GuildSnapshot, type Tier } from "@whispcord
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { ApiKeyPanel } from "./ApiKeyPanel";
 import { RunThread } from "./RunThread";
 import { ServerIcon } from "./ServerIcon";
 import { serverState, StatusPill } from "./StatusPill";
@@ -608,11 +609,14 @@ function Settings({ server, isOwner, tiers, setTiers }: {
         </dl>
       </section>
 
-      <section className="grid gap-2.5 rounded-[14px] border border-[#333949] bg-gradient-to-b from-[#1c2029] to-[#14171d] p-4" aria-labelledby="disconnect-title">
-        <h2 id="disconnect-title" className="label-caps text-danger">Disconnect</h2>
-        <p className="text-[13px] text-muted">Stops Whispcord from acting on this server. To remove the bot entirely, kick it in Discord.</p>
-        <HoldButton label="Hold to disconnect" disabled={!isOwner} onConfirm={disconnect} />
-      </section>
+      <div className="grid gap-4">
+        <ApiKeyPanel guildId={server.guild_id} isOwner={isOwner} />
+        <section className="grid gap-2.5 rounded-[14px] border border-[#333949] bg-gradient-to-b from-[#1c2029] to-[#14171d] p-4" aria-labelledby="disconnect-title">
+          <h2 id="disconnect-title" className="label-caps text-danger">Disconnect</h2>
+          <p className="text-[13px] text-muted">Stops Whispcord from acting on this server. To remove the bot entirely, kick it in Discord.</p>
+          <HoldButton label="Hold to disconnect" disabled={!isOwner} onConfirm={disconnect} />
+        </section>
+      </div>
     </div>
   );
 }

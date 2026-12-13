@@ -11,6 +11,7 @@
 ## 2. Supabase
 
 1. Create a project. Under Auth → Providers, enable **Discord** with the client ID and secret.
+   Under Auth → URL Configuration → Redirect URLs, add `http://localhost:3000/**`. Without it, signing in locally sends you to the Site URL (your deployed app) instead of back to localhost. Keep it there after deploying so local sign-in keeps working.
 2. Apply `supabase/migrations/0001_init.sql`, either with `supabase db push` or by pasting it into the SQL editor.
 3. Copy the URL, the anon key (web) and the service-role key (orchestrator only).
 
@@ -94,10 +95,12 @@ Three services from this GitHub repo, configured by `railway/discord-mcp.json`, 
    WHISPCORD_MCP_SECRET=${{shared.WHISPCORD_MCP_SECRET}}
    DISCORD_CLIENT_ID=<application id>
    DISCORD_BOT_REDIRECT_URI=https://${{web.RAILWAY_PUBLIC_DOMAIN}}/connect/callback
-   ANTHROPIC_API_KEY=<key>
+   WHISPCORD_KEY_ENCRYPTION_SECRET=<openssl rand -base64 48>
    SUPABASE_URL=<project url>
    SUPABASE_SERVICE_ROLE_KEY=<service role key>
    ```
+
+   Each server owner adds their own Anthropic API key under **Settings → Anthropic API key**; their runs, message searches and live watches are billed to it. Keep `WHISPCORD_KEY_ENCRYPTION_SECRET` safe and stable: changing it makes stored keys unreadable. To pay for servers that haven't added a key, also set `ANTHROPIC_API_KEY` and `ANTHROPIC_SHARED_KEY_FALLBACK=true`.
 
    Optional: `WHISPCORD_PLANNER_MODEL`, `LIVE_WATCH_*` and the other limits in `.env.example`.
 7. **web variables:**
@@ -113,7 +116,7 @@ Three services from this GitHub repo, configured by `railway/discord-mcp.json`, 
    These are **baked in at build time** (the Dockerfile declares them as build args, and Railway passes matching service variables through). Changing one needs a **redeploy**, not just a restart. They ship to the browser, so never put a secret here (the anon key is meant to be public; the service role key is not). The build fails early if the Supabase pair is missing.
 8. **Discord and Supabase:**
    - Discord Developer Portal → OAuth2: add `https://<web-domain>/connect/callback` as a redirect.
-   - Supabase → Authentication → URL Configuration: set the Site URL to `https://<web-domain>` and add `https://<web-domain>/auth/callback` to the redirect URLs.
+   - Supabase → Authentication → URL Configuration: set the Site URL to `https://<web-domain>` and add `https://<web-domain>/auth/callback` to the redirect URLs. Leave `http://localhost:3000/**` in the list too, or local sign-in will land on the deployed site.
    - Apply every migration in `supabase/migrations`.
 9. **Check:** `https://<orchestrator-domain>/health` returns `{"ok":true,"discordMcp":"up"}`, and `https://<web-domain>` loads and "Continue with Discord" signs you in. Railway's deploy checks use `/livez` (orchestrator) and `/` (web), which only confirm the process is up, so a bot restart doesn't fail a deploy.
 

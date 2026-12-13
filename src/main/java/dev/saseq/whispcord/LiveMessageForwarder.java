@@ -8,14 +8,8 @@ import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,18 +38,12 @@ public class LiveMessageForwarder extends ListenerAdapter {
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/gif", "image/webp");
 
     private final LiveWatchRegistry registry;
-    private final String webhookUrl;
-    private final String secret;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final OrchestratorWebhook webhook;
 
-    public LiveMessageForwarder(JDA jda,
-                                LiveWatchRegistry registry,
-                                @Value("${WHISPCORD_EVENTS_WEBHOOK_URL:}") String webhookUrl,
-                                @Value("${WHISPCORD_MCP_SECRET:}") String secret) {
+    public LiveMessageForwarder(JDA jda, LiveWatchRegistry registry, OrchestratorWebhook webhook) {
         this.registry = registry;
-        this.webhookUrl = webhookUrl;
-        this.secret = secret;
-        if (webhookUrl != null && !webhookUrl.isBlank()) {
+        this.webhook = webhook;
+        if (webhook.isEnabled()) {
             jda.addEventListener(this);
             log.info("Whispcord live watch: new messages from watched servers will be posted to the orchestrator");
         }
@@ -86,7 +74,7 @@ public class LiveMessageForwarder extends ListenerAdapter {
         body.put("content", content.length() > MAX_CONTENT ? content.substring(0, MAX_CONTENT) : content);
         body.put("jumpUrl", message.getJumpUrl());
         body.put("images", images);
-        post(guildId, Json.write(body));
+        webhook.post(body, "a forwarded message", guildId);
     }
 
     /** Image attachments the classifier can read: JPEG, PNG, GIF or WebP, up to 5 MB, at most 4. */
@@ -103,23 +91,5 @@ public class LiveMessageForwarder extends ListenerAdapter {
             out.add(img);
         }
         return out;
-    }
-
-    private void post(String guildId, String json) {
-        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(webhookUrl))
-                .timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json));
-        if (secret != null && !secret.isBlank()) {
-            req.header("Authorization", "Bearer " + secret);
-        }
-        http.sendAsync(req.build(), HttpResponse.BodyHandlers.discarding())
-                .whenComplete((res, err) -> {
-                    if (err != null) {
-                        log.warn("Failed to forward a message for guild {}: {}", guildId, err.getMessage());
-                    } else if (res.statusCode() >= 300) {
-                        log.warn("Orchestrator rejected a forwarded message for guild {}: HTTP {}", guildId, res.statusCode());
-                    }
-                });
     }
 }

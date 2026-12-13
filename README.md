@@ -57,7 +57,7 @@ Browser (Next.js)  ──►  Orchestrator (Node/TS)  ──►  discord-mcp (Ja
 
 ## Running it yourself
 
-You need **Node.js 22.12+**, **Java 17+**, a Discord application with a bot, a Supabase project and an Anthropic API key. The full walkthrough is in [`docs/setup.md`](./docs/setup.md).
+You need **Node.js 22.12+**, **Java 17+**, a Discord application with a bot, a Supabase project, and an Anthropic API key for testing (each server owner then adds their own key in Settings). The full walkthrough is in [`docs/setup.md`](./docs/setup.md).
 
 ```bash
 npm install

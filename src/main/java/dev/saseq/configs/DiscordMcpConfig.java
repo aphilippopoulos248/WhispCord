@@ -15,6 +15,7 @@ import dev.saseq.services.InviteService;
 import dev.saseq.services.ChannelPermissionService;
 import dev.saseq.services.EmojiService;
 import dev.saseq.services.ForumService;
+import dev.saseq.whispcord.WhispcordChatService;
 import dev.saseq.whispcord.WhispcordService;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
@@ -45,7 +46,8 @@ public class DiscordMcpConfig {
                                              ChannelPermissionService channelPermissionService,
                                              EmojiService emojiService,
                                              ForumService forumService,
-                                             WhispcordService whispcordService) {
+                                             WhispcordService whispcordService,
+                                             WhispcordChatService whispcordChatService) {
         return MethodToolCallbackProvider.builder().toolObjects(
                 discordService,
                 messageService,
@@ -62,7 +64,8 @@ public class DiscordMcpConfig {
                 channelPermissionService,
                 emojiService,
                 forumService,
-                whispcordService
+                whispcordService,
+                whispcordChatService
         ).build();
     }
 
