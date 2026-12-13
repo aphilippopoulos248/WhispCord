@@ -3,7 +3,7 @@
   <h1>Whispcord</h1>
   <p><strong>Manage your Discord server in plain English.</strong></p>
   <p>
-    <a href="https://web-production-15aec057.up.railway.app/"><strong>Try it live →</strong></a>
+    <a href="https://whispcord.up.railway.app/"><strong>Try it live →</strong></a>
   </p>
   <a href="./LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue.svg" /></a>
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Node%2022-3178c6.svg" />
@@ -16,7 +16,7 @@
 
 Whispcord is a web app for Discord server owners. You describe what you want, for example *"set up a Gaming category with general, clips and LFG channels and a Squad voice channel"*. A Claude agent turns that into a step-by-step plan, you approve it, and the Whispcord bot carries it out. Every run is saved to history, and anything Whispcord created can be undone.
 
-**Live app:** [web-production-15aec057.up.railway.app](https://web-production-15aec057.up.railway.app/)
+**Live app:** [whispcord.up.railway.app](https://whispcord.up.railway.app/)
 
 ## Contents
 
@@ -44,7 +44,7 @@ Whispcord is a web app for Discord server owners. You describe what you want, fo
 
 ## Getting started
 
-1. **Open [Whispcord](https://web-production-15aec057.up.railway.app/)** and click **Continue with Discord** to sign in.
+1. **Open [Whispcord](https://whispcord.up.railway.app/)** and click **Continue with Discord** to sign in.
 2. **Pick your server** in the Server room. You need the **Manage Server** permission on it.
 3. **Add the bot.** Click **Connect** next to the server. Discord opens with your server and the right permissions already selected. Approve it, and the server shows as **Online**. If it shows **Role too low**, drag the Whispcord role near the top of your role list (Server Settings → Roles) so it can manage the roles below it.
 4. **Add your Anthropic API key.** Open the server's **Settings** tab and paste your key. See [the next section](#setting-up-your-anthropic-api-key) for how to get one.
