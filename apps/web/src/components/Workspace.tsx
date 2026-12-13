@@ -435,29 +435,33 @@ function History({ runs, serverName, onOpen }: { runs: RunSummary[]; serverName:
 
 /* ---------------- Settings deck ---------------- */
 
-const TIER_LABELS: Record<string, [string, string]> = {
-  build: ["Build", "Create and edit channels, categories, roles, permissions, webhooks, events, invites and emojis."],
-  destructive: ["Deletions", "Allow plans that delete things. Each one still needs you to type DELETE."],
-  moderate: ["Moderation", "Assign roles, nicknames, timeouts, kicks and bans. Requires the Builder + Moderation bot permissions."],
-  messaging: ["Messaging", "Send, edit and react to messages in channels."],
-  message_search: [
-    "Message search",
-    "Find messages that match a description, like “hateful messages this week”. Recent message text is sent to Anthropic (Claude) to check it; matches are kept in run history for 30 days. Needs Discord’s Message Content intent.",
-  ],
-  live_watch: [
-    "Live watch",
-    "Watch new messages as they’re posted and flag the ones that match, like “hurtful messages”. While a watch runs, every new message in its channels, including attached images, is sent to Anthropic (Claude) to check it (images aren’t stored); flags are kept for 30 days. A watch can auto-delete high-severity matches only if Deletions is on and you type DELETE when approving it. Tell your members in your server rules. Needs Discord’s Message Content intent.",
-  ],
+const TIER_NAMES: Record<string, string> = {
+  destructive: "Deletions",
+  moderate: "Moderation",
+  messaging: "Messaging",
+  message_search: "Message search",
+  live_watch: "Live watch",
 };
 
 const MODULE_CAPTIONS: Record<string, string> = {
-  build: "Channels, roles, permissions, events",
   destructive: "Each one needs typed DELETE",
   moderate: "Roles, timeouts, kicks, bans",
   messaging: "Send, edit, react",
   message_search: "Checks message text with Claude",
   live_watch: "Flags new messages as they arrive",
 };
+
+/** What leaves Discord when these are on. Shown under the deck so owners see it before switching on. */
+const PRIVACY_NOTES: Array<{ tier: Tier; text: string }> = [
+  {
+    tier: "message_search",
+    text: "Recent message text is sent to Anthropic (Claude) to check it. Matches are kept in run history for 30 days. Needs Discord’s Message Content intent.",
+  },
+  {
+    tier: "live_watch",
+    text: "While a watch runs, every new message in its channels, including images, is sent to Anthropic (Claude). Images aren’t stored; flags are kept for 30 days. Auto-delete needs Deletions on and DELETE typed when you approve it. Tell your members in your server rules.",
+  },
+];
 
 function Settings({ server, isOwner, tiers, setTiers }: {
   server: ServerInfo; isOwner: boolean; tiers: Tier[]; setTiers: (t: Tier[]) => void;
@@ -517,6 +521,7 @@ function Settings({ server, isOwner, tiers, setTiers }: {
   }
 
   const armed = DECK_TIERS.filter((d) => USER_TOGGLEABLE_TIERS.includes(d.tier) && tiers.includes(d.tier));
+  const deck = DECK_TIERS.filter((d) => USER_TOGGLEABLE_TIERS.includes(d.tier));
 
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
@@ -527,15 +532,15 @@ function Settings({ server, isOwner, tiers, setTiers }: {
         </div>
         {!isOwner && <p className="text-sm text-muted">Only the person who connected this server can change these.</p>}
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 2xl:grid-cols-7">
-          {DECK_TIERS.filter((d) => USER_TOGGLEABLE_TIERS.includes(d.tier)).map((d) => {
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-5">
+          {deck.map((d) => {
             const on = tiers.includes(d.tier);
             const guarded = d.tier === "destructive";
             const lever = (
               <button
                 role="switch"
                 aria-checked={on}
-                aria-label={TIER_LABELS[d.tier]?.[0] ?? d.tier}
+                aria-label={TIER_NAMES[d.tier] ?? d.tier}
                 className="lever"
                 disabled={!isOwner || (guarded && !coverOpen)}
                 tabIndex={guarded && !coverOpen ? -1 : undefined}
@@ -567,15 +572,6 @@ function Settings({ server, isOwner, tiers, setTiers }: {
               </div>
             );
           })}
-          <div className="deck-module is-sealed" aria-label="Direct messages and user lookups are never available">
-            <span className="module-plate">DMs</span>
-            <span className="led" aria-hidden />
-            <span className="lever opacity-55" aria-hidden><span className="lever-knob" /></span>
-            <span className="weld" aria-hidden>SEALED</span>
-            <span className="screw left-1.5 top-1.5" /><span className="screw right-1.5 top-1.5" />
-            <span className="screw bottom-1.5 left-1.5" /><span className="screw bottom-1.5 right-1.5" />
-            <p className="min-h-[3.1em] text-center text-[11.5px] leading-snug text-muted">DMs and user lookups. Never.</p>
-          </div>
         </div>
 
         {needsUpgrade && (
@@ -587,7 +583,8 @@ function Settings({ server, isOwner, tiers, setTiers }: {
         )}
 
         <div className="grid min-h-[58px] gap-0.5 rounded-lg border border-[#262b35] bg-[#07090c] px-3 py-2.5 font-mono text-xs text-ok" aria-live="polite">
-          <span>&gt; ARMED: {armed.length ? armed.map((a) => a.short).join(" · ") : "NONE (read only)"}</span>
+          <span className="text-dim">&gt; ALWAYS ON: READ · BUILD (every plan still needs your approval). DMs: NEVER</span>
+          <span>&gt; ARMED: {armed.length ? armed.map((a) => a.short).join(" · ") : "NONE"}</span>
           {tiers.includes("destructive")
             ? <span className="text-warn">&gt; DELETE ARMED: each deletion asks you to type DELETE</span>
             : <span className="text-dim">&gt; DELETE SAFE: plans cannot delete anything</span>}
@@ -595,18 +592,14 @@ function Settings({ server, isOwner, tiers, setTiers }: {
           {error && <span className="text-danger">&gt; {error}</span>}
         </div>
 
-        <dl className="grid gap-2 border-t border-line pt-3 text-[12.5px] sm:grid-cols-2">
-          {USER_TOGGLEABLE_TIERS.map((t) => (
-            <div key={t}>
-              <dt className="font-semibold">{TIER_LABELS[t]?.[0] ?? t}</dt>
-              <dd className="text-muted">{TIER_LABELS[t]?.[1]}</dd>
-            </div>
+        <div className="grid gap-2 border-t border-line pt-3 text-[12.5px] sm:grid-cols-2">
+          {PRIVACY_NOTES.map((n) => (
+            <p key={n.tier} className="text-muted">
+              <span className="font-semibold text-text">{TIER_NAMES[n.tier]}: </span>
+              {n.text}
+            </p>
           ))}
-          <div>
-            <dt className="font-semibold">Direct messages and user lookups</dt>
-            <dd className="text-muted">Never available through Whispcord.</dd>
-          </div>
-        </dl>
+        </div>
       </section>
 
       <div className="grid gap-4">

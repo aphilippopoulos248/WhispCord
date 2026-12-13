@@ -211,7 +211,7 @@ export async function demoApi<T>(path: string, init: { method?: string; body?: u
   }
   if ((m = path.match(/^\/servers\/(\d+)\/settings$/))) {
     const tiers = (body.enabledTiers as string[]) ?? [];
-    return { enabledTiers: ["read", ...tiers], needsPermissionUpgrade: tiers.includes("moderate") } as T;
+    return { enabledTiers: ["read", "build", ...tiers.filter((t) => t !== "build")], needsPermissionUpgrade: tiers.includes("moderate") } as T;
   }
   if (path.match(/^\/servers\/\d+\/api-key$/)) {
     if ((init.method ?? (init.body ? "POST" : "GET")) === "GET") {

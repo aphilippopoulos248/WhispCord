@@ -1,13 +1,12 @@
 import type { Tier } from "@whispcord/shared";
 
-/** The permissions a server owner can switch on, in deck order, with their light colour. */
+/** The permissions a server owner can switch on, in deck order, with their light colour. Build is always on. */
 export const DECK_TIERS: Array<{ tier: Tier; short: string; color: string }> = [
-  { tier: "build", short: "BUILD", color: "var(--color-accent)" },
-  { tier: "destructive", short: "DELETE", color: "var(--color-danger)" },
   { tier: "moderate", short: "MODERATE", color: "var(--color-ok)" },
   { tier: "messaging", short: "MESSAGE", color: "var(--color-warn)" },
   { tier: "message_search", short: "SEARCH", color: "var(--color-phosphor)" },
   { tier: "live_watch", short: "WATCH", color: "var(--color-watch)" },
+  { tier: "destructive", short: "DELETE", color: "var(--color-danger)" },
 ];
 
 /** A row of small bars, one per permission, lit when that permission is on. */

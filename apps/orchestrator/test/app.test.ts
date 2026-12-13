@@ -150,6 +150,16 @@ describe("server access", () => {
     expect(res.statusCode).toBe(403);
   });
 
+  it("keeps read and build on, whatever the settings request says", async () => {
+    const ctx = await setup();
+    await connect(ctx);
+    const res = await ctx.app.inject({
+      method: "PATCH", url: `/servers/${GUILD}/settings`, headers: auth("u-owner"), payload: { enabledTiers: ["destructive"] },
+    });
+    expect(res.json().enabledTiers).toEqual(["read", "build", "destructive"]);
+    expect((await ctx.store.getServerByGuildId(GUILD))?.enabledTiers).toEqual(["read", "build", "destructive"]);
+  });
+
   it("only lets the owner change tiers, never enabling restricted", async () => {
     const ctx = await setup();
     await connect(ctx);

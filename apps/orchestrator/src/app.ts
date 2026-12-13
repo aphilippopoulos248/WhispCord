@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   MESSAGE_MODERATION_PERMISSIONS,
   MODERATION_PERMISSIONS,
+  ALWAYS_ENABLED_TIERS,
   USER_TOGGLEABLE_TIERS,
   botRoleOk,
   buildBotInviteUrl,
@@ -218,7 +219,7 @@ export async function buildApp(deps: AppDeps) {
     if (server.ownerProfileId !== profile.id) throw new HttpError(403, "Only the person who connected this server can change its settings.");
     const body = z.object({ enabledTiers: z.array(z.string()) }).parse(req.body);
     const tiers = body.enabledTiers.filter((t): t is Tier => (USER_TOGGLEABLE_TIERS as string[]).includes(t));
-    const enabledTiers: Tier[] = ["read", ...tiers];
+    const enabledTiers: Tier[] = [...ALWAYS_ENABLED_TIERS, ...tiers];
     await store.updateServer(server.guildId, { enabledTiers });
     // Switching Live watch off pauses this server's watches straight away.
     await live?.refresh();

@@ -11,7 +11,9 @@ export type Tier = (typeof TIERS)[number];
  * `live_watch` sends every new message in watched channels to Anthropic while a watch runs, so it
  * is off by default and separate from `message_search`.
  */
-export const USER_TOGGLEABLE_TIERS: Tier[] = ["build", "destructive", "moderate", "messaging", "message_search", "live_watch"];
+export const USER_TOGGLEABLE_TIERS: Tier[] = ["moderate", "messaging", "message_search", "live_watch", "destructive"];
+/** Always on for every connected server: reading and building are what Whispcord is for. */
+export const ALWAYS_ENABLED_TIERS: Tier[] = ["read", "build"];
 export const DEFAULT_ENABLED_TIERS: Tier[] = ["read", "build", "destructive"];
 
 /**
